@@ -33,7 +33,8 @@ Two `POST`s from Keycloak to the backend, JSON both ways. The backend answers bo
 
 ## Setting it up
 
-1. Put the jar in Keycloak's `providers` folder and build Keycloak.
+1. Run `ghcr.io/org4j/keycloak-ticket:<version>`, Keycloak's own image of the version below with this
+   release's jar among its providers; or put the jar in your Keycloak's `providers` folder and build it.
 2. On the app's client (public, DPoP-bound tokens on), set the attributes `ticket.take-url` and
    `ticket.check-url` to the backend's two addresses, and add the mapper `oidc-ticket-claims-mapper`
    with "Add to access token" on. A client without `ticket.take-url` can't use the grant.

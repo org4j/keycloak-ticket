@@ -22,11 +22,22 @@ dependencies {
     integrationTestImplementation libs.testcontainers.junit
 }
 
-// The tests start the Keycloak that identity-infra runs, with this jar among its providers.
+def keycloakVersion = libs.versions.keycloak.asProvider().get()
+
+def imageContext = tasks.register('imageContext', Sync) {
+    into layout.buildDirectory.dir('image')
+    from('Dockerfile')
+    from(tasks.named('jar')) { rename { 'keycloak-ticket.jar' } }
+}
+
+tasks.register('keycloakVersion') {
+    doLast { println keycloakVersion }
+}
+
+// The tests build the image and start it, as identity-infra does.
 tasks.named('integrationTest', Test) {
-    def plugin = tasks.named('jar', Jar).flatMap { it.archiveFile }
-    def keycloak = libs.versions.keycloak.asProvider().get()
-    inputs.file(plugin)
-    systemProperty 'keycloak.version', keycloak
-    jvmArgumentProviders.add({ ["-Dkeycloak-ticket.jar=${plugin.get().asFile}".toString()] } as CommandLineArgumentProvider)
+    def context = layout.buildDirectory.dir('image')
+    inputs.files(imageContext)
+    systemProperty 'keycloak.version', keycloakVersion
+    jvmArgumentProviders.add({ ["-Dimage.context=${context.get().asFile}".toString()] } as CommandLineArgumentProvider)
 }
