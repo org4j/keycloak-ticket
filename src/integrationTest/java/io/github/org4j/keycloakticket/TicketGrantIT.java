@@ -33,8 +33,8 @@ import org.keycloak.util.JsonSerialization;
 import org.testcontainers.Testcontainers;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.images.builder.Transferable;
-import org.testcontainers.utility.MountableFile;
 
 class TicketGrantIT {
 
@@ -55,11 +55,10 @@ class TicketGrantIT {
             .replace("BACKEND", "http://host.testcontainers.internal:" + backend.port());
     keycloak =
         new GenericContainer<>(
-                "quay.io/keycloak/keycloak:" + System.getProperty("keycloak.version"))
+                new ImageFromDockerfile("org4j/keycloak-ticket-test", true)
+                    .withFileFromPath(".", Path.of(System.getProperty("image.context")))
+                    .withBuildArg("KEYCLOAK_VERSION", System.getProperty("keycloak.version")))
             .withExposedPorts(8080)
-            .withCopyToContainer(
-                MountableFile.forHostPath(System.getProperty("keycloak-ticket.jar")),
-                "/opt/keycloak/providers/keycloak-ticket.jar")
             .withCopyToContainer(
                 Transferable.of(realm), "/opt/keycloak/data/import/test-realm.json")
             .withCommand("start-dev", "--import-realm")
