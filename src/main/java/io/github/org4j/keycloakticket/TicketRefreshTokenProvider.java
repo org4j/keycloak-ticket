@@ -1,10 +1,14 @@
 package io.github.org4j.keycloakticket;
 
 import static io.github.org4j.keycloakticket.TicketConstants.CHECK_URL_ATTRIBUTE;
+import static io.github.org4j.keycloakticket.TicketConstants.END_URL_ATTRIBUTE;
 
 import jakarta.ws.rs.core.Response;
 import org.keycloak.OAuthErrorException;
+import org.keycloak.models.AuthenticatedClientSessionModel;
+import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserSessionModel;
 import org.keycloak.protocol.oidc.TokenManager;
 import org.keycloak.protocol.oidc.refresh.DefaultRefreshTokenProvider;
@@ -43,13 +47,23 @@ final class TicketRefreshTokenProvider extends DefaultRefreshTokenProvider {
     if (cnf == null || cnf.getKeyThumbprint() == null || subject == null || sessionId == null) {
       throw new OAuthErrorException(OAuthErrorException.INVALID_GRANT, "Refresh token not bound");
     }
-    UserSessionModel userSession =
-        session.sessions().getUserSession(ctx.grantContext().getRealm(), sessionId);
-    if (userSession == null) {
+    RealmModel realm = ctx.grantContext().getRealm();
+    ClientModel client = ctx.grantContext().getClient();
+    UserSessionModel userSession = session.sessions().getUserSession(realm, sessionId);
+    AuthenticatedClientSessionModel clientSession =
+        userSession == null
+            ? null
+            : userSession.getAuthenticatedClientSessionByClient(client.getId());
+    if (clientSession == null) {
       throw new OAuthErrorException(OAuthErrorException.INVALID_GRANT, "Session not active");
     }
+    if (spent(ctx, realm, old, clientSession)) {
+      // Keycloak's own check, under its refresh lock, refuses the token and ends the session.
+      super.refreshAccessToken(ctx);
+      throw new OAuthErrorException(OAuthErrorException.INVALID_GRANT, "Refresh token spent");
+    }
 
-    String url = ctx.grantContext().getClient().getAttribute(CHECK_URL_ATTRIBUTE);
+    String url = client.getAttribute(CHECK_URL_ATTRIBUTE);
     TicketAnswer answer;
     try {
       answer = new TicketBackend(session).check(url, subject, sessionId, cnf.getKeyThumbprint());
@@ -64,5 +78,48 @@ final class TicketRefreshTokenProvider extends DefaultRefreshTokenProvider {
     }
     ClaimNotesUtils.write(userSession, answer.claims());
     return super.refreshAccessToken(ctx);
+  }
+
+  @Override
+  protected void validateTokenReuseForRefresh(
+      KeycloakSession session,
+      RealmModel realm,
+      RefreshToken refreshToken,
+      TokenManager.TokenValidation validation,
+      TokenManager tokenManager)
+      throws OAuthErrorException {
+    try {
+      super.validateTokenReuseForRefresh(session, realm, refreshToken, validation, tokenManager);
+    } catch (OAuthErrorException e) {
+      new TicketBackend(session)
+          .end(
+              validation
+                  .clientSessionCtx
+                  .getClientSession()
+                  .getClient()
+                  .getAttribute(END_URL_ATTRIBUTE),
+              refreshToken.getSubject(),
+              refreshToken.getSessionId(),
+              refreshToken.getConfirmation().getKeyThumbprint());
+      throw e;
+    }
+  }
+
+  // Read only and without Keycloak's refresh lock, so it only saves the backend a call: a reuse
+  // that races past it is still caught by Keycloak's own check above.
+  private boolean spent(
+      RefreshTokenContext ctx,
+      RealmModel realm,
+      RefreshToken old,
+      AuthenticatedClientSessionModel clientSession) {
+    if (!realm.isRevokeRefreshToken()) {
+      return false;
+    }
+    try {
+      ctx.tokenManager().validateTokenReuse(session, realm, old, clientSession, false);
+      return false;
+    } catch (OAuthErrorException e) {
+      return true;
+    }
   }
 }
