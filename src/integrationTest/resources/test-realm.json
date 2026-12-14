@@ -12,7 +12,8 @@
       "attributes": {
         "dpop.bound.access.tokens": "true",
         "ticket.take-url": "BACKEND/take",
-        "ticket.check-url": "BACKEND/check"
+        "ticket.check-url": "BACKEND/check",
+        "ticket.end-url": "BACKEND/end"
       },
       "protocolMappers": [
         {

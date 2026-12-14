@@ -8,12 +8,16 @@ Built and tested on Keycloak 26.8.2.
 
 ## The handshake
 
-Two `POST`s from Keycloak to the backend, JSON both ways. The backend answers both the same way.
+Three `POST`s from Keycloak to the backend, JSON. Take and check get the same answer.
 
 | Call | Body | When |
 |---|---|---|
 | take | `{"ticket", "keyThumbprint"}` | the app sends `grant_type=urn:org4j:params:oauth:grant-type:ticket` with `ticket` and a DPoP proof |
 | check | `{"subject", "sessionId", "keyThumbprint"}` | the app refreshes, after Keycloak has checked the token and its DPoP proof, before it spends the token |
+| end | `{"subject", "sessionId", "keyThumbprint"}` | the app shows a refresh token that is already spent; Keycloak refuses it and ends its session, and the backend ends its own |
+
+A spent refresh token is refused without a check. The end call's answer changes nothing for the app; a
+failure is only logged, at error level.
 
 ```json
 { "subject": "…", "sessionId": "…", "claims": { "level": 2, "deviceId": "…" } }
@@ -35,8 +39,8 @@ Two `POST`s from Keycloak to the backend, JSON both ways. The backend answers bo
 
 1. Run `ghcr.io/org4j/keycloak-ticket:<version>`, Keycloak's own image of the version below with this
    release's jar among its providers; or put the jar in your Keycloak's `providers` folder and build it.
-2. On the app's client (public, DPoP-bound tokens on), set the attributes `ticket.take-url` and
-   `ticket.check-url` to the backend's two addresses, and add the mapper `oidc-ticket-claims-mapper`
+2. On the app's client (public, DPoP-bound tokens on), set the attributes `ticket.take-url`,
+   `ticket.check-url` and `ticket.end-url` to the backend's three addresses, and add the mapper `oidc-ticket-claims-mapper`
    with "Add to access token" on. A client without `ticket.take-url` can't use the grant.
 3. Turn on refresh token rotation (`revokeRefreshToken`, reuse 0), so a refresh token works once.
 

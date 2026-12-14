@@ -210,6 +210,39 @@ class TicketGrantIT {
   }
 
   @Test
+  void reusedRefreshTokenEndsTheSessionHereAndAtTheBackend() throws Exception {
+    DPoPKey key = new DPoPKey();
+    String subject = UUID.randomUUID().toString();
+    String sessionId = UUID.randomUUID().toString();
+    String spent = signIn(key, subject, sessionId);
+    answer("/check", 200, answerBody(subject, sessionId, 1));
+    answer("/end", 204, "");
+    HttpResponse<String> refreshed = refresh(key, spent);
+    String latest = json(refreshed.body()).get("refresh_token").asText();
+
+    HttpResponse<String> reused = refresh(key, spent);
+    HttpResponse<String> afterwards = refresh(key, latest);
+
+    assertThat(refreshed.statusCode()).isEqualTo(200);
+    assertThat(reused.statusCode()).isEqualTo(400);
+    assertThat(json(reused.body()).get("error").asText()).isEqualTo("invalid_grant");
+    assertThat(afterwards.statusCode()).isEqualTo(400);
+    backend.verify(1, postRequestedFor(urlEqualTo("/check")));
+    backend.verify(
+        1,
+        postRequestedFor(urlEqualTo("/end"))
+            .withRequestBody(
+                equalToJson(
+                    "{\"subject\":\""
+                        + subject
+                        + "\",\"sessionId\":\""
+                        + sessionId
+                        + "\",\"keyThumbprint\":\""
+                        + key.thumbprint()
+                        + "\"}")));
+  }
+
+  @Test
   void refreshWithAnotherKeyIsRefusedBeforeTheBackendIsAsked() throws Exception {
     DPoPKey key = new DPoPKey();
     String refreshToken = signIn(key, UUID.randomUUID().toString(), UUID.randomUUID().toString());
