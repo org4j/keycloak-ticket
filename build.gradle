@@ -1,0 +1,32 @@
+// A Keycloak extension: a grant that trades a backend's one-time ticket for DPoP-bound tokens, and a
+// check with the same backend before each refresh token is spent. Keycloak provides every class it
+// uses, so its jar goes into Keycloak's providers folder alone.
+plugins {
+    alias(libs.plugins.conventions.library)
+    alias(libs.plugins.conventions.integration.test)
+}
+
+// Keycloak's image runs Java 21.
+tasks.withType(JavaCompile).configureEach { options.release = 21 }
+
+dependencies {
+    compileOnly libs.keycloak.core
+    compileOnly libs.keycloak.server.spi
+    compileOnly libs.keycloak.server.spi.private
+    compileOnly libs.keycloak.services
+    compileOnly libs.slf4j.api
+
+    integrationTestImplementation libs.keycloak.core
+    integrationTestImplementation libs.wiremock
+    integrationTestImplementation libs.testcontainers.core
+    integrationTestImplementation libs.testcontainers.junit
+}
+
+// The tests start the Keycloak that identity-infra runs, with this jar among its providers.
+tasks.named('integrationTest', Test) {
+    def plugin = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    def keycloak = libs.versions.keycloak.asProvider().get()
+    inputs.file(plugin)
+    systemProperty 'keycloak.version', keycloak
+    jvmArgumentProviders.add({ ["-Dkeycloak-ticket.jar=${plugin.get().asFile}".toString()] } as CommandLineArgumentProvider)
+}
