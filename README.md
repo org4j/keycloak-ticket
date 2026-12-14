@@ -16,13 +16,13 @@ Two `POST`s from Keycloak to the backend, JSON both ways. The backend answers bo
 | check | `{"subject", "sessionId", "keyThumbprint"}` | the app refreshes, after Keycloak has checked the token and its DPoP proof, before it spends the token |
 
 ```json
-{ "subject": "…", "sessionId": "…", "claims": { "level": "…" } }
+{ "subject": "…", "sessionId": "…", "claims": { "level": 2, "deviceId": "…" } }
 ```
 
 - `subject` becomes the token's `sub`; Keycloak keeps a user with that id and nothing else.
 - `sessionId` becomes Keycloak's session id, so the token's `sid` names the backend's own session.
-- `claims` are strings, copied into the tokens by the mapper `oidc-ticket-claims-mapper`; each check
-  replaces them.
+- `claims` are JSON values, copied into the tokens as they are by the mapper
+  `oidc-ticket-claims-mapper`; an empty one (`null`) is left out, and each check replaces them all.
 - `keyThumbprint` is the JWK thumbprint of the app's DPoP key (`cnf.jkt`).
 
 | Backend answers | App gets |

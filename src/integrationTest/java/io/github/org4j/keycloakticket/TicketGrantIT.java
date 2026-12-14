@@ -91,7 +91,7 @@ class TicketGrantIT {
     DPoPKey key = new DPoPKey();
     String subject = UUID.randomUUID().toString();
     String sessionId = UUID.randomUUID().toString();
-    answer("/take", 200, answerBody(subject, sessionId, "LEVEL_1"));
+    answer("/take", 200, answerBody(subject, sessionId, 1));
 
     HttpResponse<String> response = takeTicket(key, "good");
 
@@ -103,7 +103,9 @@ class TicketGrantIT {
     assertThat(access.get("sub").asText()).isEqualTo(subject);
     assertThat(access.get("sid").asText()).isEqualTo(sessionId);
     assertThat(access.get("cnf").get("jkt").asText()).isEqualTo(key.thumbprint());
-    assertThat(access.get("level").asText()).isEqualTo("LEVEL_1");
+    assertThat(access.get("level").isInt()).isTrue();
+    assertThat(access.get("level").asInt()).isEqualTo(1);
+    assertThat(access.has("masterSince")).isFalse();
     assertThat(access.get("deviceId").asText()).isEqualTo("device-1");
     backend.verify(
         postRequestedFor(urlEqualTo("/take"))
@@ -159,13 +161,13 @@ class TicketGrantIT {
     String subject = UUID.randomUUID().toString();
     String sessionId = UUID.randomUUID().toString();
     String refreshToken = signIn(key, subject, sessionId);
-    answer("/check", 200, answerBody(subject, sessionId, "LEVEL_2"));
+    answer("/check", 200, answerBody(subject, sessionId, 2));
 
     HttpResponse<String> response = refresh(key, refreshToken);
 
     assertThat(response.statusCode()).isEqualTo(200);
     JsonNode access = claims(json(response.body()).get("access_token").asText());
-    assertThat(access.get("level").asText()).isEqualTo("LEVEL_2");
+    assertThat(access.get("level").asInt()).isEqualTo(2);
     assertThat(access.get("cnf").get("jkt").asText()).isEqualTo(key.thumbprint());
     backend.verify(
         postRequestedFor(urlEqualTo("/check"))
@@ -201,7 +203,7 @@ class TicketGrantIT {
     answer("/check", 500, "{}");
 
     HttpResponse<String> down = refresh(key, refreshToken);
-    answer("/check", 200, answerBody(subject, sessionId, "LEVEL_1"));
+    answer("/check", 200, answerBody(subject, sessionId, 1));
     HttpResponse<String> back = refresh(key, refreshToken);
 
     assertThat(down.statusCode()).isEqualTo(503);
@@ -220,7 +222,7 @@ class TicketGrantIT {
   }
 
   private String signIn(DPoPKey key, String subject, String sessionId) throws Exception {
-    answer("/take", 200, answerBody(subject, sessionId, "LEVEL_1"));
+    answer("/take", 200, answerBody(subject, sessionId, 1));
     HttpResponse<String> response = takeTicket(key, "good");
     assertThat(response.statusCode()).isEqualTo(200);
     return json(response.body()).get("refresh_token").asText();
@@ -264,14 +266,14 @@ class TicketGrantIT {
                 status == 200 ? okJson(body) : aResponse().withStatus(status).withBody(body)));
   }
 
-  private static String answerBody(String subject, String sessionId, String level) {
+  private static String answerBody(String subject, String sessionId, int level) {
     return "{\"subject\":\""
         + subject
         + "\",\"sessionId\":\""
         + sessionId
-        + "\",\"claims\":{\"level\":\""
+        + "\",\"claims\":{\"level\":"
         + level
-        + "\",\"deviceId\":\"device-1\"}}";
+        + ",\"deviceId\":\"device-1\",\"masterSince\":null}}";
   }
 
   private static JsonNode json(String body) throws IOException {
