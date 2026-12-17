@@ -90,9 +90,9 @@ class TicketGrantIT {
     DPoPKey key = new DPoPKey();
     String subject = UUID.randomUUID().toString();
     String sessionId = UUID.randomUUID().toString();
-    answer("/take", 200, answerBody(subject, sessionId, 1));
+    answer("/redeem", 200, answerBody(subject, sessionId, 1));
 
-    HttpResponse<String> response = takeTicket(key, "good");
+    HttpResponse<String> response = redeemTicket(key, "good");
 
     assertThat(response.statusCode()).isEqualTo(200);
     JsonNode body = json(response.body());
@@ -107,7 +107,7 @@ class TicketGrantIT {
     assertThat(access.has("masterSince")).isFalse();
     assertThat(access.get("deviceId").asText()).isEqualTo("device-1");
     backend.verify(
-        postRequestedFor(urlEqualTo("/take"))
+        postRequestedFor(urlEqualTo("/redeem"))
             .withRequestBody(
                 equalToJson(
                     "{\"ticket\":\"good\",\"keyThumbprint\":\"" + key.thumbprint() + "\"}")));
@@ -115,9 +115,9 @@ class TicketGrantIT {
 
   @Test
   void refusedTicketGetsNoTokens() throws Exception {
-    answer("/take", 401, "{}");
+    answer("/redeem", 401, "{}");
 
-    HttpResponse<String> response = takeTicket(new DPoPKey(), "spent");
+    HttpResponse<String> response = redeemTicket(new DPoPKey(), "spent");
 
     assertThat(response.statusCode()).isEqualTo(400);
     assertThat(json(response.body()).get("error").asText()).isEqualTo("invalid_grant");
@@ -129,7 +129,7 @@ class TicketGrantIT {
         send(null, Map.of("grant_type", GRANT, "client_id", "app", "ticket", "good"));
 
     assertThat(response.statusCode()).isEqualTo(400);
-    backend.verify(0, postRequestedFor(urlEqualTo("/take")));
+    backend.verify(0, postRequestedFor(urlEqualTo("/redeem")));
   }
 
   @Test
@@ -146,21 +146,21 @@ class TicketGrantIT {
 
   @Test
   void backendDownMeansTryAgainLater() throws Exception {
-    answer("/take", 500, "{}");
+    answer("/redeem", 500, "{}");
 
-    HttpResponse<String> response = takeTicket(new DPoPKey(), "good");
+    HttpResponse<String> response = redeemTicket(new DPoPKey(), "good");
 
     assertThat(response.statusCode()).isEqualTo(503);
     assertThat(json(response.body()).get("error").asText()).isEqualTo("temporarily_unavailable");
   }
 
   @Test
-  void refreshAsksTheBackendFirstAndTakesItsNewClaims() throws Exception {
+  void refreshVerifiesWithTheBackendFirstAndTakesItsNewClaims() throws Exception {
     DPoPKey key = new DPoPKey();
     String subject = UUID.randomUUID().toString();
     String sessionId = UUID.randomUUID().toString();
     String refreshToken = signIn(key, subject, sessionId);
-    answer("/check", 200, answerBody(subject, sessionId, 2));
+    answer("/verify", 200, answerBody(subject, sessionId, 2));
 
     HttpResponse<String> response = refresh(key, refreshToken);
 
@@ -169,7 +169,7 @@ class TicketGrantIT {
     assertThat(access.get("level").asInt()).isEqualTo(2);
     assertThat(access.get("cnf").get("jkt").asText()).isEqualTo(key.thumbprint());
     backend.verify(
-        postRequestedFor(urlEqualTo("/check"))
+        postRequestedFor(urlEqualTo("/verify"))
             .withRequestBody(
                 equalToJson(
                     "{\"subject\":\""
@@ -185,7 +185,7 @@ class TicketGrantIT {
   void refusedRefreshGetsNoTokens() throws Exception {
     DPoPKey key = new DPoPKey();
     String refreshToken = signIn(key, UUID.randomUUID().toString(), UUID.randomUUID().toString());
-    answer("/check", 403, "{}");
+    answer("/verify", 403, "{}");
 
     HttpResponse<String> response = refresh(key, refreshToken);
 
@@ -199,10 +199,10 @@ class TicketGrantIT {
     String subject = UUID.randomUUID().toString();
     String sessionId = UUID.randomUUID().toString();
     String refreshToken = signIn(key, subject, sessionId);
-    answer("/check", 500, "{}");
+    answer("/verify", 500, "{}");
 
     HttpResponse<String> down = refresh(key, refreshToken);
-    answer("/check", 200, answerBody(subject, sessionId, 1));
+    answer("/verify", 200, answerBody(subject, sessionId, 1));
     HttpResponse<String> back = refresh(key, refreshToken);
 
     assertThat(down.statusCode()).isEqualTo(503);
@@ -210,13 +210,13 @@ class TicketGrantIT {
   }
 
   @Test
-  void reusedRefreshTokenEndsTheSessionHereAndAtTheBackend() throws Exception {
+  void reusedRefreshTokenRevokesTheSessionHereAndAtTheBackend() throws Exception {
     DPoPKey key = new DPoPKey();
     String subject = UUID.randomUUID().toString();
     String sessionId = UUID.randomUUID().toString();
     String spent = signIn(key, subject, sessionId);
-    answer("/check", 200, answerBody(subject, sessionId, 1));
-    answer("/end", 204, "");
+    answer("/verify", 200, answerBody(subject, sessionId, 1));
+    answer("/revoke", 204, "");
     HttpResponse<String> refreshed = refresh(key, spent);
     String latest = json(refreshed.body()).get("refresh_token").asText();
 
@@ -227,10 +227,10 @@ class TicketGrantIT {
     assertThat(reused.statusCode()).isEqualTo(400);
     assertThat(json(reused.body()).get("error").asText()).isEqualTo("invalid_grant");
     assertThat(afterwards.statusCode()).isEqualTo(400);
-    backend.verify(1, postRequestedFor(urlEqualTo("/check")));
+    backend.verify(1, postRequestedFor(urlEqualTo("/verify")));
     backend.verify(
         1,
-        postRequestedFor(urlEqualTo("/end"))
+        postRequestedFor(urlEqualTo("/revoke"))
             .withRequestBody(
                 equalToJson(
                     "{\"subject\":\""
@@ -250,17 +250,17 @@ class TicketGrantIT {
     HttpResponse<String> response = refresh(new DPoPKey(), refreshToken);
 
     assertThat(response.statusCode()).isEqualTo(400);
-    backend.verify(0, postRequestedFor(urlEqualTo("/check")));
+    backend.verify(0, postRequestedFor(urlEqualTo("/verify")));
   }
 
   private String signIn(DPoPKey key, String subject, String sessionId) throws Exception {
-    answer("/take", 200, answerBody(subject, sessionId, 1));
-    HttpResponse<String> response = takeTicket(key, "good");
+    answer("/redeem", 200, answerBody(subject, sessionId, 1));
+    HttpResponse<String> response = redeemTicket(key, "good");
     assertThat(response.statusCode()).isEqualTo(200);
     return json(response.body()).get("refresh_token").asText();
   }
 
-  private HttpResponse<String> takeTicket(DPoPKey key, String ticket) throws Exception {
+  private HttpResponse<String> redeemTicket(DPoPKey key, String ticket) throws Exception {
     return send(
         key.proof("POST", tokenUrl),
         Map.of("grant_type", GRANT, "client_id", "app", "ticket", ticket));

@@ -11,9 +11,9 @@
       "directAccessGrantsEnabled": false,
       "attributes": {
         "dpop.bound.access.tokens": "true",
-        "ticket.take-url": "BACKEND/take",
-        "ticket.check-url": "BACKEND/check",
-        "ticket.end-url": "BACKEND/end"
+        "ticket.redeem-url": "BACKEND/redeem",
+        "ticket.verify-url": "BACKEND/verify",
+        "ticket.revoke-url": "BACKEND/revoke"
       },
       "protocolMappers": [
         {
