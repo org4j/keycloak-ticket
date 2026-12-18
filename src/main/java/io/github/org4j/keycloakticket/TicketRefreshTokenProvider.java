@@ -1,7 +1,7 @@
 package io.github.org4j.keycloakticket;
 
-import static io.github.org4j.keycloakticket.TicketConstants.CHECK_URL_ATTRIBUTE;
-import static io.github.org4j.keycloakticket.TicketConstants.END_URL_ATTRIBUTE;
+import static io.github.org4j.keycloakticket.TicketConstants.REVOKE_URL_ATTRIBUTE;
+import static io.github.org4j.keycloakticket.TicketConstants.VERIFY_URL_ATTRIBUTE;
 
 import jakarta.ws.rs.core.Response;
 import org.keycloak.OAuthErrorException;
@@ -34,7 +34,7 @@ final class TicketRefreshTokenProvider extends DefaultRefreshTokenProvider {
   @Override
   public boolean supports(RefreshTokenContext ctx) {
     return super.supports(ctx)
-        && ctx.grantContext().getClient().getAttribute(CHECK_URL_ATTRIBUTE) != null;
+        && ctx.grantContext().getClient().getAttribute(VERIFY_URL_ATTRIBUTE) != null;
   }
 
   @Override
@@ -63,10 +63,11 @@ final class TicketRefreshTokenProvider extends DefaultRefreshTokenProvider {
       throw new OAuthErrorException(OAuthErrorException.INVALID_GRANT, "Refresh token spent");
     }
 
-    String url = client.getAttribute(CHECK_URL_ATTRIBUTE);
-    TicketAnswer answer;
+    String url = client.getAttribute(VERIFY_URL_ATTRIBUTE);
+    TokenSession tokenSession;
     try {
-      answer = new TicketBackend(session).check(url, subject, sessionId, cnf.getKeyThumbprint());
+      tokenSession =
+          new TicketBackend(session).verify(url, subject, sessionId, cnf.getKeyThumbprint());
     } catch (TicketRefusedException e) {
       throw new OAuthErrorException(OAuthErrorException.INVALID_GRANT, "Session refused");
     } catch (BackendUnavailableException e) {
@@ -76,7 +77,7 @@ final class TicketRefreshTokenProvider extends DefaultRefreshTokenProvider {
           "Try again later",
           Response.Status.SERVICE_UNAVAILABLE);
     }
-    ClaimNotesUtils.write(userSession, answer.claims());
+    ClaimNotesUtils.write(userSession, tokenSession.claims());
     return super.refreshAccessToken(ctx);
   }
 
@@ -92,12 +93,12 @@ final class TicketRefreshTokenProvider extends DefaultRefreshTokenProvider {
       super.validateTokenReuseForRefresh(session, realm, refreshToken, validation, tokenManager);
     } catch (OAuthErrorException e) {
       new TicketBackend(session)
-          .end(
+          .revoke(
               validation
                   .clientSessionCtx
                   .getClientSession()
                   .getClient()
-                  .getAttribute(END_URL_ATTRIBUTE),
+                  .getAttribute(REVOKE_URL_ATTRIBUTE),
               refreshToken.getSubject(),
               refreshToken.getSessionId(),
               refreshToken.getConfirmation().getKeyThumbprint());

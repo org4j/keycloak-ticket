@@ -5,4 +5,4 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Map;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-record TicketAnswer(String subject, String sessionId, Map<String, JsonNode> claims) {}
+record TokenSession(String subject, String sessionId, Map<String, JsonNode> claims) {}

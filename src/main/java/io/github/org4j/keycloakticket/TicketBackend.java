@@ -1,6 +1,6 @@
 package io.github.org4j.keycloakticket;
 
-import static io.github.org4j.keycloakticket.TicketConstants.END_URL_ATTRIBUTE;
+import static io.github.org4j.keycloakticket.TicketConstants.REVOKE_URL_ATTRIBUTE;
 
 import java.io.IOException;
 import lombok.extern.slf4j.Slf4j;
@@ -19,27 +19,27 @@ final class TicketBackend {
     this.session = session;
   }
 
-  TicketAnswer take(String url, String ticket, String keyThumbprint) {
-    return post(url, new TakeRequest(ticket, keyThumbprint));
+  TokenSession redeem(String url, String ticket, String keyThumbprint) {
+    return post(url, new TicketRequest(ticket, keyThumbprint));
   }
 
-  TicketAnswer check(String url, String subject, String sessionId, String keyThumbprint) {
-    return post(url, new CheckRequest(subject, sessionId, keyThumbprint));
+  TokenSession verify(String url, String subject, String sessionId, String keyThumbprint) {
+    return post(url, new RefreshRequest(subject, sessionId, keyThumbprint));
   }
 
   // A failure is only logged: the app is refused either way.
-  void end(@Nullable String url, String subject, String sessionId, String keyThumbprint) {
+  void revoke(@Nullable String url, String subject, String sessionId, String keyThumbprint) {
     if (url == null) {
       log.error(
           "The client has no {}, so session {} stays open at the backend",
-          END_URL_ATTRIBUTE,
+          REVOKE_URL_ATTRIBUTE,
           sessionId);
       return;
     }
     try (SimpleHttpResponse response =
         SimpleHttp.create(session)
             .doPost(url)
-            .json(new CheckRequest(subject, sessionId, keyThumbprint))
+            .json(new RefreshRequest(subject, sessionId, keyThumbprint))
             .asResponse()) {
       int status = response.getStatus();
       if (status / 100 != 2) {
@@ -55,12 +55,12 @@ final class TicketBackend {
     }
   }
 
-  private TicketAnswer post(String url, Object body) {
+  private TokenSession post(String url, Object body) {
     try (SimpleHttpResponse response =
         SimpleHttp.create(session).doPost(url).json(body).acceptJson().asResponse()) {
       int status = response.getStatus();
       if (status == 200) {
-        return response.asJson(TicketAnswer.class);
+        return response.asJson(TokenSession.class);
       }
       if (status >= 400 && status < 500) {
         throw new TicketRefusedException(status);

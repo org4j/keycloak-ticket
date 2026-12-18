@@ -1,7 +1,7 @@
 package io.github.org4j.keycloakticket;
 
 import static io.github.org4j.keycloakticket.TicketConstants.AUTH_METHOD;
-import static io.github.org4j.keycloakticket.TicketConstants.TAKE_URL_ATTRIBUTE;
+import static io.github.org4j.keycloakticket.TicketConstants.REDEEM_URL_ATTRIBUTE;
 import static io.github.org4j.keycloakticket.TicketConstants.TICKET_PARAM;
 
 import jakarta.ws.rs.core.Response;
@@ -31,7 +31,7 @@ final class TicketGrantType extends OAuth2GrantTypeBase {
   public Response process(Context context) {
     setContext(context);
 
-    String url = client.getAttribute(TAKE_URL_ATTRIBUTE);
+    String url = client.getAttribute(REDEEM_URL_ATTRIBUTE);
     if (url == null) {
       throw refuse(
           OAuthErrorException.UNAUTHORIZED_CLIENT,
@@ -51,9 +51,9 @@ final class TicketGrantType extends OAuth2GrantTypeBase {
           Response.Status.BAD_REQUEST);
     }
 
-    TicketAnswer answer;
+    TokenSession tokenSession;
     try {
-      answer = new TicketBackend(session).take(url, ticket, proof.getThumbprint());
+      tokenSession = new TicketBackend(session).redeem(url, ticket, proof.getThumbprint());
     } catch (TicketRefusedException e) {
       throw refuse(
           OAuthErrorException.INVALID_GRANT, "Ticket refused", Response.Status.BAD_REQUEST);
@@ -64,7 +64,7 @@ final class TicketGrantType extends OAuth2GrantTypeBase {
           Response.Status.SERVICE_UNAVAILABLE);
     }
 
-    UserModel user = findOrAddUser(answer.subject());
+    UserModel user = findOrAddUser(tokenSession.subject());
     event.user(user).detail(Details.USERNAME, user.getUsername());
     if (!user.isEnabled()) {
       throw refuse(OAuthErrorException.INVALID_GRANT, "User disabled", Response.Status.BAD_REQUEST);
@@ -86,7 +86,7 @@ final class TicketGrantType extends OAuth2GrantTypeBase {
     UserSessionModel userSession =
         new UserSessionManager(session)
             .createUserSession(
-                answer.sessionId(),
+                tokenSession.sessionId(),
                 realm,
                 user,
                 user.getUsername(),
@@ -97,7 +97,7 @@ final class TicketGrantType extends OAuth2GrantTypeBase {
                 null,
                 UserSessionModel.SessionPersistenceState.PERSISTENT);
     event.session(userSession);
-    ClaimNotesUtils.write(userSession, answer.claims());
+    ClaimNotesUtils.write(userSession, tokenSession.claims());
 
     AuthenticationManager.setClientScopesInSession(session, authSession);
     ClientSessionContext clientSessionCtx =
