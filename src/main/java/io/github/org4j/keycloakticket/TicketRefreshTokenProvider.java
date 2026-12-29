@@ -1,5 +1,6 @@
 package io.github.org4j.keycloakticket;
 
+import static io.github.org4j.keycloakticket.TicketConstants.KEY_NOTE;
 import static io.github.org4j.keycloakticket.TicketConstants.REVOKE_URL_ATTRIBUTE;
 import static io.github.org4j.keycloakticket.TicketConstants.VERIFY_URL_ATTRIBUTE;
 
@@ -67,7 +68,8 @@ final class TicketRefreshTokenProvider extends DefaultRefreshTokenProvider {
     TokenSession tokenSession;
     try {
       tokenSession =
-          new TicketBackend(session).verify(url, subject, sessionId, cnf.getKeyThumbprint());
+          new TicketBackend(session)
+              .verify(url, subject, sessionId, backendKey(userSession, cnf.getKeyThumbprint()));
     } catch (TicketRefusedException e) {
       throw new OAuthErrorException(OAuthErrorException.INVALID_GRANT, "Session refused");
     } catch (BackendUnavailableException e) {
@@ -101,9 +103,16 @@ final class TicketRefreshTokenProvider extends DefaultRefreshTokenProvider {
                   .getAttribute(REVOKE_URL_ATTRIBUTE),
               refreshToken.getSubject(),
               refreshToken.getSessionId(),
-              refreshToken.getConfirmation().getKeyThumbprint());
+              backendKey(
+                  validation.userSession, refreshToken.getConfirmation().getKeyThumbprint()));
       throw e;
     }
+  }
+
+  // A session opened on the sign-in page is the backend's by the page's key, not the app's.
+  private static String backendKey(UserSessionModel userSession, String appKey) {
+    String pageKey = userSession.getNote(KEY_NOTE);
+    return pageKey == null ? appKey : pageKey;
   }
 
   // Read only and without Keycloak's refresh lock, so it only saves the backend a call: a reuse
