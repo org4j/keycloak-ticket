@@ -5,6 +5,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 
+import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
@@ -118,7 +119,9 @@ abstract class KeycloakTest {
         + sessionId
         + "\",\"claims\":{\"level\":"
         + level
-        + ",\"deviceId\":\"device-1\",\"masterSince\":null}}";
+        + ",\"acr\":\""
+        + level
+        + "\",\"deviceId\":\"device-1\",\"masterSince\":null}}";
   }
 
   static JsonNode json(String body) throws IOException {
@@ -126,7 +129,10 @@ abstract class KeycloakTest {
   }
 
   static JsonNode claims(String jwt) throws IOException {
-    return json(
-        new String(Base64.getUrlDecoder().decode(jwt.split("\\.")[1]), StandardCharsets.UTF_8));
+    // A claim given twice makes strict readers refuse the token.
+    return JsonSerialization.mapper
+        .reader()
+        .with(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+        .readTree(Base64.getUrlDecoder().decode(jwt.split("\\.")[1]));
   }
 }

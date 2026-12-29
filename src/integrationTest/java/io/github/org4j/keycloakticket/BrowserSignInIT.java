@@ -66,6 +66,7 @@ class BrowserSignInIT extends KeycloakTest {
     assertThat(response.statusCode()).isEqualTo(200);
     JsonNode access = claims(json(response.body()).get("access_token").asText());
     assertThat(access.get("level").asInt()).isEqualTo(2);
+    assertThat(access.get("acr").asText()).isEqualTo("2");
     assertThat(access.get("cnf").get("jkt").asText()).isEqualTo(app.thumbprint());
     backend.verify(
         postRequestedFor(urlEqualTo("/verify")).withRequestBody(equalToJson(sessionOfThePage())));
