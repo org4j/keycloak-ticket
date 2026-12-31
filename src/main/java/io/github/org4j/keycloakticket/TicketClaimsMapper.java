@@ -2,8 +2,10 @@ package io.github.org4j.keycloakticket;
 
 import static io.github.org4j.keycloakticket.TicketConstants.MAPPER_ID;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.keycloak.models.ClientSessionContext;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ProtocolMapperModel;
@@ -50,6 +52,12 @@ public final class TicketClaimsMapper extends AbstractOIDCProtocolMapper
     return configProperties;
   }
 
+  // After Keycloak's own mappers, whose acr is not the backend's.
+  @Override
+  public int getPriority() {
+    return Integer.MAX_VALUE;
+  }
+
   @Override
   protected void setClaim(
       IDToken token,
@@ -57,6 +65,13 @@ public final class TicketClaimsMapper extends AbstractOIDCProtocolMapper
       UserSessionModel userSession,
       KeycloakSession keycloakSession,
       ClientSessionContext clientSessionCtx) {
-    token.getOtherClaims().putAll(ClaimNotesUtils.read(userSession));
+    Map<String, JsonNode> claims = ClaimNotesUtils.read(userSession);
+    // Keycloak keeps acr in a field of its own: put with the others, it would be in the token
+    // twice.
+    JsonNode acr = claims.remove(IDToken.ACR);
+    if (acr != null) {
+      token.setAcr(acr.asText());
+    }
+    token.getOtherClaims().putAll(claims);
   }
 }

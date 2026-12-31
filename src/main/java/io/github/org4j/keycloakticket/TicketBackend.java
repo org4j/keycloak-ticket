@@ -19,8 +19,8 @@ final class TicketBackend {
     this.session = session;
   }
 
-  TokenSession redeem(String url, String ticket, String keyThumbprint) {
-    return post(url, new TicketRequest(ticket, keyThumbprint));
+  TokenSession redeem(String url, String ticket, String keyThumbprint, @Nullable String app) {
+    return post(url, new TicketRequest(ticket, keyThumbprint, app));
   }
 
   TokenSession verify(String url, String subject, String sessionId, String keyThumbprint) {
