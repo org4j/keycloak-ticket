@@ -75,6 +75,22 @@ class TicketGrantIT extends KeycloakTest {
   }
 
   @Test
+  void clientThatSignsUsersInOnThePageMayNotTradeATicketItself() throws Exception {
+    DPoPKey key = new DPoPKey();
+    answer(
+        "/redeem", 200, answerBody(UUID.randomUUID().toString(), UUID.randomUUID().toString(), 1));
+
+    HttpResponse<String> response =
+        send(
+            key.proof("POST", tokenUrl),
+            Map.of("grant_type", GRANT, "client_id", "web", "ticket", "good"));
+
+    assertThat(response.statusCode()).isEqualTo(400);
+    assertThat(json(response.body()).get("error").asText()).isEqualTo("unauthorized_client");
+    backend.verify(0, postRequestedFor(urlEqualTo("/redeem")));
+  }
+
+  @Test
   void backendDownMeansTryAgainLater() throws Exception {
     answer("/redeem", 500, "{}");
 

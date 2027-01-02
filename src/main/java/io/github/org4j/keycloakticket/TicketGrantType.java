@@ -1,6 +1,7 @@
 package io.github.org4j.keycloakticket;
 
 import static io.github.org4j.keycloakticket.TicketConstants.REDEEM_URL_ATTRIBUTE;
+import static io.github.org4j.keycloakticket.TicketConstants.SIGN_IN_URL_ATTRIBUTE;
 import static io.github.org4j.keycloakticket.TicketConstants.TICKET_PARAM;
 
 import jakarta.ws.rs.core.Response;
@@ -30,7 +31,8 @@ final class TicketGrantType extends OAuth2GrantTypeBase {
     setContext(context);
 
     String url = client.getAttribute(REDEEM_URL_ATTRIBUTE);
-    if (url == null) {
+    // An app that signs in on the page needs its user's consent, which only that way asks for.
+    if (url == null || client.getAttribute(SIGN_IN_URL_ATTRIBUTE) != null) {
       throw refuse(
           OAuthErrorException.UNAUTHORIZED_CLIENT,
           "Client may not use tickets",
