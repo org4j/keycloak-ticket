@@ -59,7 +59,8 @@ When the user signs out of the app, Keycloak tells the backend with OpenID Conne
    release's jar among its providers; or put the jar in your Keycloak's `providers` folder and build it.
 2. On the app's client (public, DPoP-bound tokens on), set the attributes `ticket.redeem-url`,
    `ticket.verify-url` and `ticket.revoke-url` to the backend's three addresses, and add the mapper `oidc-ticket-claims-mapper`
-   with "Add to access token" on. A client without `ticket.redeem-url` can't use the grant.
+   with "Add to access token" on. A client without `ticket.redeem-url`, or with
+   `ticket.sign-in-url`, can't use the grant: the page's sign-in names the app to the backend, the grant doesn't.
 3. For the sign-in page, make a browser flow with the one step `ticket-sign-in-page` and give it to the client;
    set `ticket.sign-in-url` to the page and `backchannel.logout.url` to the backend's address for sign-outs; and
    turn off the realm's required action `VERIFY_PROFILE`, since Keycloak keeps no profile to complete.
